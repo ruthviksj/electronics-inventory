@@ -59,4 +59,25 @@ const backup = ok('list');
 ok('deleteItem', {id: tp.id});
 assert.deepEqual(ok('restore', {data: backup}), backup);
 fails(/not a backup/, 'restore', {data: {}});
+
+// Styling: runs against a stand-in that knows only real Sheets methods, and must match every column the app stores
+{
+  const vm = require('vm'), log = {}, methods = {
+    range: 'setValues setBackground setFontColor setFontWeight setVerticalAlignment setFontFamily setFontSize setWrap setNumberFormat setHorizontalAlignment setFormula applyRowBanding',
+    rule: 'whenFormulaSatisfied setBackground setFontColor setRanges'};
+  const chain = (kind, note) => { const o = {}; methods[kind].split(' ').forEach(m => o[m] = (...a) => { note(m, a); return o; }); return o; };
+  const sheet = n => ({getMaxRows: () => 1000, getBandings: () => [{remove() {}}], getRange: (r, c, h = 1, w = 1) => { assert([r, c, h, w].every(Number.isInteger)); return chain('range', (m, a) => {
+      if (m === 'setValues') { assert.equal(a[0].length, h); assert.equal(a[0][0].length, w); assert.equal(r, 1); }
+      log[n].push([m, r, c, a[0]]); }); },
+    ...Object.fromEntries('setRowHeight setFrozenRows setTabColor setHiddenGridlines setColumnWidth hideColumns setConditionalFormatRules'.split(' ').map(m => [m, (...a) => log[n].push([m, ...a])]))});
+  const ctx = vm.createContext({SpreadsheetApp: {BandingTheme: {LIGHT_GREY: 1}, newConditionalFormatRule: () => Object.assign(chain('rule', () => {}), {build: () => 1}),
+    getActiveSpreadsheet: () => ({getSheetByName: n => { log[n] ||= []; return sheet(n); }, insertSheet() { throw Error('unexpected'); }})}});
+  vm.runInContext(require('fs').readFileSync(__dirname + '/Code.gs', 'utf8') + ';this.T = TABS; this.L = LOOK;', ctx);
+  ctx.formatSheets();
+  for (const n in ctx.T) {
+    assert.equal(ctx.L[n].cols.length, ctx.T[n].cols.length, n);
+    ctx.T[n].cols.forEach((c, k) => assert.equal(!!ctx.L[n].cols[k][2], ctx.T[n].num.includes(c), n + ' ' + c)); // text columns stay plain text
+    assert(log[n].every(([m, r]) => m !== 'setFormula' && (m !== 'setValues' || r === 1)), 'styling must not touch data');
+  }
+}
 console.log('All checks passed');

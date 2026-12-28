@@ -34,7 +34,11 @@ function doPost(e) {
     const p = JSON.parse(e.postData.contents);
     requireToken_(p.token);
     lock.waitLock(30000);
-    ensureSheets_();
+    const made = ensureSheets_(), props = PropertiesService.getScriptProperties();
+    if (made || props.getProperty('STYLE') !== STYLE) {
+      props.setProperty('STYLE', STYLE); // set first, so a styling problem is tried once and never blocks the app
+      try { formatSheets(); } catch (err) { console.error('Styling failed: ' + err); }
+    }
     if (!Object.prototype.hasOwnProperty.call(ACTIONS, p.action)) throw new Error('Unsupported action');
     ACTIONS[p.action](p);
     return json_({ok:true, data:getAll_()});
@@ -257,6 +261,7 @@ function getAll_() {
 function ensureSheets_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Open Apps Script from the Google Sheet you want to use');
+  let made = false;
   Object.keys(TABS).forEach(n => {
     const cols = TABS[n].cols;
     let sh = ss.getSheetByName(n);
@@ -264,9 +269,62 @@ function ensureSheets_() {
       if (sh.getLastColumn() < cols.length) throw new Error('The "' + n + '" tab is from an older version. Use a new, empty Google Sheet.');
       return;
     }
+    made = true;
     if (!sh) sh = ss.insertSheet(n);
     cols.forEach((c, k) => { if (TABS[n].num.indexOf(c) < 0) sh.getRange(1, k + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  });
+  return made;
+}
+
+/* ---------- how the sheet looks ---------- */
+
+// Looks only. The app finds data by tab name and column position, so header text, colours,
+// widths and hidden columns are free to change; the order of the columns is not.
+const STYLE = '1'; // raise this to restyle existing sheets on the next visit
+const RUPEES = '"₹"#,##0.00';
+const LOOK = { // one [header, width, number format] per column, in TABS order; width 0 hides a technical column
+  'Inventory': {color: '#2457d6', cols: [['ID',0],['Component',320],['Category',140],['In stock',80,'0.##'],['Unit cost',95,RUPEES],['Source',220],['SKU',90],['Location',130],['Notes',220],['Updated',0],['Reorder at',90,'0.##']]},
+  'Purchases': {color: '#067647', cols: [['Order',130],['Supplier',110],['Ordered',95],['Delivered',95],['Component',320],['Qty',60,'0.##'],['Total',95,RUPEES],['Per piece',95,RUPEES],['SKU',90],['Notes',160],['Line ID',0],['Item ID',0],['Status',95]]},
+  'Orders': {color: '#b54708', cols: [['Order',150],['Supplier',120],['Ordered',95],['Expected',95],['Receipt total',110,RUPEES],['Shipping',95,RUPEES],['Refund',95,RUPEES],['Notes',420]]},
+  'Prices': {color: '#6938ef', cols: [['Price ID',0],['Item ID',0],['Store',130],['Price',95,RUPEES],['Pieces in pack',105,'0.##'],['Shipping',95,RUPEES],['Link',260],['Checked',110]]},
+  'Stock Movements': {color: '#475467', cols: [['When',190],['Item ID',0],['Component',320],['Change',80,'+0.##;-0.##;0'],['Stock after',95,'0.##'],['Reason',240]]}
+};
+const PRICE_VIEW = 'Price list'; // read-only view with component names, built by a formula; the app never reads it
+
+// Runs by itself after an update. It can also be run from the editor at any time.
+function formatSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(LOOK).forEach(n => { const sh = ss.getSheetByName(n); if (sh) dress_(sh, LOOK[n].cols, LOOK[n].color); });
+
+  const rule = (sh, col, formula, bg, fg) => SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formula)
+    .setBackground(bg).setFontColor(fg).setRanges([sh.getRange(2, col, sh.getMaxRows() - 1, 1)]).build();
+  const inv = ss.getSheetByName('Inventory'), pur = ss.getSheetByName('Purchases');
+  inv.setConditionalFormatRules([
+    rule(inv, 4, '=AND($B2<>"",$D2=0)', '#fee4e2', '#b42318'),
+    rule(inv, 4, '=AND($B2<>"",$K2>0,$D2<=$K2)', '#fef0c7', '#93370d')]);
+  pur.setConditionalFormatRules([['Received', '#d1fadf', '#05603a'], ['Ordered', '#d1e0ff', '#1d3a8a'], ['To buy', '#fef0c7', '#93370d'], ['Cancelled', '#f2f4f7', '#667085']]
+    .map(s => rule(pur, 13, '=$M2="' + s[0] + '"', s[1], s[2])));
+
+  const view = ss.getSheetByName(PRICE_VIEW) || ss.insertSheet(PRICE_VIEW);
+  dress_(view, [['Component',320],['Store',130],['Per piece',95,RUPEES],['Price',95,RUPEES],['Pieces in pack',105,'0.##'],['Shipping',95,RUPEES],['Checked',110],['Link',260]], '#6938ef');
+  view.getRange(2, 1).setFormula('=IFERROR(SORT(FILTER({ARRAYFORMULA(IFERROR(VLOOKUP(Prices!B2:B,Inventory!A2:B,2,FALSE))),Prices!C2:C,ARRAYFORMULA(IFERROR(Prices!D2:D/Prices!E2:E)),Prices!D2:D,Prices!E2:E,Prices!F2:F,Prices!H2:H,Prices!G2:G},Prices!B2:B<>""),1,TRUE,3,TRUE),"")');
+}
+
+function dress_(sh, cols, color) {
+  const rows = sh.getMaxRows(), n = cols.length;
+  sh.getRange(1, 1, 1, n).setValues([cols.map(c => c[0])]).setBackground(color).setFontColor('#ffffff').setFontWeight('bold').setVerticalAlignment('middle');
+  sh.setRowHeight(1, 34);
+  sh.setFrozenRows(1);
+  sh.setTabColor(color);
+  sh.setHiddenGridlines(true);
+  sh.getRange(1, 1, rows, n).setFontFamily('Roboto').setFontSize(10);
+  sh.getRange(2, 1, rows - 1, n).setVerticalAlignment('middle').setWrap(true);
+  sh.getBandings().forEach(b => b.remove());
+  sh.getRange(2, 1, rows - 1, n).applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, false, false);
+  cols.forEach((c, k) => {
+    if (c[1]) sh.setColumnWidth(k + 1, c[1]); else sh.hideColumns(k + 1);
+    if (c[2]) sh.getRange(2, k + 1, rows - 1, 1).setNumberFormat(c[2]).setHorizontalAlignment('right');
   });
 }

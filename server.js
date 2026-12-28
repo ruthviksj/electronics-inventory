@@ -34,11 +34,12 @@ function createApi(file) {
   const ctx = vm.createContext({
     SpreadsheetApp: {getActiveSpreadsheet: () => ss},
     LockService: {getScriptLock: () => ({waitLock() {}, releaseLock() {}})},
-    PropertiesService: {getScriptProperties: () => ({getProperty: () => 'local'})},
+    PropertiesService: {getScriptProperties: () => ({getProperty: () => 'local', setProperty() {}})},
     Utilities: {getUuid: () => crypto.randomUUID()},
     ContentService: {MimeType: {}, createTextOutput: text => ({text, setMimeType() { return this; }})}
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8'), ctx);
+  ctx.formatSheets = () => {}; // looks only matter in the real Google Sheet
   load();
   // All or nothing: a failed action goes back to the last saved state.
   return body => {
