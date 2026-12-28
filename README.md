@@ -22,7 +22,10 @@ Anyone with both the link and the key can change the data, so treat the key like
 
 The sheet is styled automatically. Changing colours, widths, sorting or header text by hand is fine. Do not rename tabs, move, insert or delete columns, or use **Convert to table**: the app finds data by tab name and column position.
 
-After changing `Code.gs`, paste it in again and use **Deploy > Manage deployments > Edit > New version**. The link stays the same.
+## Publish changes
+Once per computer: double-click `connect-google.bat` and sign in with the Google account that owns the sheet.
+
+After that, commit and run `node deploy.js`. It tests the code, saves a copy of the live script in `.deploy/backups`, publishes `Code.gs` to the same web app link, checks the link, and pushes the page to GitHub. The Google sign-in stays in your Windows user folder. To remove it, open https://myaccount.google.com/connections and disconnect clasp.
 
 ## Run it on a computer
 `start.bat` (needs Node.js) opens http://localhost:4317 with its own separate data in `data/`.
