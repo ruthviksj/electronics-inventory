@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Electronics Inventory</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#182230;background:#f5f7fa}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1250px;margin:auto;padding:24px 20px 60px}
+header,.bar,.head{display:flex;gap:9px;flex-wrap:wrap;align-items:center}header{justify-content:space-between;margin-bottom:16px}
+h1{font-size:25px;letter-spacing:-.5px;margin:0}h2{margin:0 0 14px;font-size:19px}
+.muted{color:#5d6b80;font-size:12.5px;font-weight:400}.warn{color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:8px;padding:8px 11px;font-size:13px;margin:10px 15px}
+button,.btn{border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;text-decoration:none}
+button:hover{background:#f2f4f7}button.primary{background:#2457d6;border-color:#2457d6;color:#fff}button.danger{color:#b42318}
+button.s{padding:5px 9px;font-size:12px}:focus-visible{outline:2px solid #2457d6;outline-offset:2px}
+nav{display:flex;gap:4px;border-bottom:1px solid #dde2ea;margin-bottom:16px;overflow:auto}
+nav button{border:0;background:none;border-radius:0;padding:10px 14px;font-size:14px;border-bottom:2px solid transparent}nav button[aria-selected=true]{color:#2457d6;border-color:#2457d6}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:16px}
+.stat,.panel{background:#fff;border:1px solid #e4e7ec;border-radius:12px}.stat{padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}
+.panel{overflow:hidden;margin-bottom:14px}.bar,.head{padding:12px 15px;border-bottom:1px solid #eaecf0}.head{justify-content:space-between}
+input,select,textarea{border:1px solid #d0d5dd;border-radius:8px;padding:9px 10px;font:inherit;font-size:13px;min-width:0;background:#fff;color:inherit}
+.bar input[type=search]{flex:1;min-width:190px}.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 13px;border-bottom:1px solid #eaecf0;font-size:13px;vertical-align:top}
+th{font-size:12px;color:#5d6b80;background:#fafbfc;white-space:nowrap}td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;border-radius:99px;background:#eef4ff;color:#3538cd;padding:3px 8px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.pill.bad{background:#fff1f0;color:#b42318}.pill.ok{background:#ecfdf3;color:#05603a}.pill.low{background:#fffaeb;color:#93370d}
+.empty{text-align:center;padding:32px;color:#5d6b80;font-size:14px}.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+dialog{border:0;border-radius:14px;padding:20px;width:min(760px,calc(100% - 24px));max-height:90vh}dialog::backdrop{background:#10182888}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.grid label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:600;color:#475467}.full{grid-column:1/-1}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 80px 120px 34px;gap:7px;margin-bottom:7px}.end{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.err{color:#b42318;font-size:13px;min-height:18px;margin-top:10px}#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#182230;color:#fff;border-radius:9px;padding:10px 16px;font-size:13px;z-index:9}#toast.bad{background:#b42318}
+[hidden]{display:none!important}
+@media(max-width:720px){.wrap{padding:16px 10px 40px}.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.line{grid-template-columns:minmax(0,1fr) 58px 84px 34px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+  <div><h1>Electronics Inventory</h1><div class="muted" id="status">Loading…</div></div>
+  <div class="row"><button data-act="connect" id="connectBtn">Connect sheet</button><button data-act="link" id="linkBtn">Copy link for my phone</button><button data-act="csv">Export CSV</button><button data-act="backup">Back up</button><button data-act="restore">Restore</button></div>
+</header>
+<nav role="tablist" id="tabs">
+  <button role="tab" data-tab="stock">Components</button><button role="tab" data-tab="orders">Orders</button><button role="tab" data-tab="prices">Price comparison</button><button role="tab" data-tab="moves">Stock history</button>
+</nav>
+
+<section id="stock">
+  <div class="stats" id="stats"></div>
+  <div class="panel">
+    <div class="bar"><input type="search" id="q" aria-label="Search components" placeholder="Search name, SKU, location, notes"><select id="cat" aria-label="Category"></select>
+      <select id="lvl" aria-label="Stock level"><option value="">All stock</option><option value="in">In stock</option><option value="low">Needs reorder</option><option value="out">Out of stock</option></select><button class="primary" data-act="newItem">Add component</button></div>
+    <div class="scroll"><table><thead><tr><th>Component</th><th>Category</th><th>Stock</th><th>Unit cost</th><th>Value</th><th>Source</th><th></th></tr></thead><tbody id="itemRows"></tbody></table></div>
+  </div>
+</section>
+
+<section id="orders" hidden>
+  <div class="row" style="margin-bottom:14px"><button class="primary" data-act="newOrder">New order</button><select id="ostat" aria-label="Order status"><option value="">All orders</option><option>To buy</option><option>On order</option><option>Part received</option><option>Received</option><option>Cancelled</option></select></div>
+  <div id="orderList"></div>
+</section>
+
+<section id="prices" hidden>
+  <div class="panel">
+    <div class="bar"><input type="search" id="pq" aria-label="Search prices" placeholder="Search component"><label class="row muted">Pieces to buy <input type="number" id="need" min="1" step="1" value="1" style="width:76px"></label>
+      <select id="pshow" aria-label="Which components"><option value="">All components</option><option value="priced">With store prices</option><option value="low">Needs reorder</option></select></div>
+    <div class="scroll"><table><thead><tr><th>Component</th><th>Paid before, per piece</th><th>Store prices, cheapest first</th><th>Look up and add</th></tr></thead><tbody id="priceRows"></tbody></table></div>
+  </div>
+  <p class="muted">Ranked by the full cost of the pieces you need: whole packs plus shipping. Robocraze and Robu.in block automatic price reading, so open the store link and type in the price you see.</p>
+</section>
+
+<section id="moves" hidden><div class="panel"><div class="scroll"><table><thead><tr><th>When</th><th>Component</th><th>Change</th><th>Stock after</th><th>Reason</th></tr></thead><tbody id="moveRows"></tbody></table></div></div></section>
+</main>
+
+<datalist id="names"></datalist><datalist id="stores"></datalist><datalist id="cats"></datalist>
+<input type="file" id="file" accept=".json" hidden>
+<dialog id="dlg"><form id="form"><h2 id="dt"></h2><div id="body"></div><div class="err" id="err" role="alert"></div><div class="end"><button type="button" data-act="close">Close</button><button class="primary" id="save">Save</button></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const WHERE = LOCAL ? 'Saved on this computer' : 'Saved in your Google Sheet';
+const EXEC = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+const LINKS = {'Robocraze': 'https://robocraze.com/search?q=', 'Robu.in': 'https://robu.in/?post_type=product&s=', 'ElectronicsComp': 'https://www.electronicscomp.com/index.php?route=product/search&search='};
+let db = null, onSave = null;
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '₹' + Number(n || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const today = () => new Date().toLocaleDateString('en-CA');
+const day = s => /^\d{4}-\d\d-\d\d/.test(s) ? new Date(s.slice(0, 10) + 'T00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'}) : (s || 'no date');
+const isLow = i => i.qty <= i.minQty && (i.minQty > 0 || i.qty === 0);
+const has = (q, ...f) => f.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+function toast(m, bad) { $('toast').textContent = m; $('toast').className = bad ? 'bad' : ''; $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').hidden = true, bad ? 7000 : 2500); }
+
+async function send(body) {
+  const url = LOCAL ? '/api' : localStorage.inv_api_url;
+  if (!url) throw new Error('Not connected yet. Click Connect sheet.');
+  // A plain text body keeps this a simple request, which Apps Script needs
+  try { return JSON.parse(await (await fetch(url, {method: 'POST', body: JSON.stringify({...body, token: LOCAL ? 'local' : localStorage.inv_api_token})})).text()); }
+  catch { throw new Error(LOCAL ? 'The inventory server is not running. Open start.bat, then try again.' : 'Could not reach your Google Sheet. Check your internet, the web app link, and that access is set to Anyone.'); }
+}
+let queue = Promise.resolve();
+// One change at a time, in the order clicked: Google Sheets takes a second or two for each.
+function call(action, p = {}) {
+  const job = queue.then(async () => {
+    $('status').textContent = db ? 'Saving…' : 'Loading…';
+    try {
+      const r = await send({...p, action});
+      if (!r.ok) throw new Error(r.error);
+      db = r.data; render();
+    } finally { if (db) $('status').textContent = WHERE; }
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+async function run(action, p, msg) { try { await call(action, p); if (msg) toast(msg); return true; } catch (e) { toast(e.message, true); return false; } }
+
+/* ---------- views ---------- */
+function render() {
+  const I = db.Inventory, cats = [...new Set(I.map(i => i.category).filter(Boolean))].sort(), keep = $('cat').value;
+  $('cat').innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option>${esc(c)}</option>`).join(''); $('cat').value = cats.includes(keep) ? keep : '';
+  const opts = a => a.map(x => `<option value="${esc(x)}">`).join('');
+  $('names').innerHTML = opts(I.map(i => i.name)); $('cats').innerHTML = opts(cats);
+  $('stores').innerHTML = opts([...new Set([...Object.keys(LINKS), ...db.Orders.map(o => o.store), ...db.Prices.map(p => p.store)])]);
+  const open = db.Purchases.filter(l => l.status === 'Ordered');
+  $('stats').innerHTML = [['Components', I.length], ['Pieces in stock', sum(I, i => i.qty).toLocaleString('en-IN')], ['Stock value', money(sum(I, i => i.qty * i.unitCost))], ['Needs reorder', I.filter(isLow).length]].map(([k, v]) => `<div class="stat"><span class="muted">${k}</span><b>${v}</b></div>`).join('');
+
+  const lvl = $('lvl').value;
+  $('itemRows').innerHTML = I.filter(i => has($('q').value, i.name, i.sku, i.location, i.notes, i.source, i.category) && (!$('cat').value || i.category === $('cat').value) && (!lvl || (lvl === 'in' ? i.qty > 0 : lvl === 'low' ? isLow(i) : i.qty === 0))).map(i => {
+    const due = sum(open.filter(l => l.itemId === i.id), l => l.qty), want = sum(db.Purchases.filter(l => l.status === 'To buy' && l.itemId === i.id), l => l.qty);
+    return `<tr><td><strong>${esc(i.name)}</strong><div class="muted">${[i.sku && 'SKU ' + esc(i.sku), i.location && esc(i.location), esc(i.notes)].filter(Boolean).join(' · ')}</div></td><td>${esc(i.category)}</td>
+    <td class="n"><div class="row" style="flex-wrap:nowrap"><button class="s" data-act="adj" data-id="${esc(i.id)}" data-d="-1" aria-label="Remove one ${esc(i.name)}">−</button><strong>${i.qty}</strong><button class="s" data-act="adj" data-id="${esc(i.id)}" data-d="1" aria-label="Add one ${esc(i.name)}">+</button>${i.qty === 0 ? '<span class="pill bad">Out</span>' : isLow(i) ? '<span class="pill low">Low</span>' : ''}${due ? `<span class="pill">${due} on order</span>` : ''}${want ? `<span class="pill">${want} to buy</span>` : ''}</div></td>
+    <td class="n">${money(i.unitCost)}</td><td class="n">${money(i.qty * i.unitCost)}</td><td>${esc(i.source)}</td><td><div class="row" style="flex-wrap:nowrap"><button class="s" data-act="editItem" data-id="${esc(i.id)}">Edit</button><button class="s danger" data-act="delItem" data-id="${esc(i.id)}">Delete</button></div></td></tr>`;
+  }).join('') || `<tr><td colspan="7" class="empty">${I.length ? 'No components match.' : 'Nothing here yet. Click Restore to load a backup, or add a component.'}</td></tr>`;
+
+  renderOrders(); renderPrices();
+  $('moveRows').innerHTML = [...db['Stock Movements']].reverse().slice(0, 300).map(m => `<tr><td class="n">${esc(new Date(m.timestamp).toLocaleString('en-IN', {dateStyle: 'medium', timeStyle: 'short'}))}</td><td>${esc(m.itemName)}</td><td class="n">${m.change > 0 ? '+' : ''}${m.change}</td><td class="n">${m.qtyAfter}</td><td>${esc(m.reason)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Stock changes will be listed here.</td></tr>';
+}
+const linesOf = id => db.Purchases.filter(l => l.orderId === id);
+function statusOf(ls) {
+  const live = ls.filter(l => l.status !== 'Cancelled');
+  if (!live.length) return 'Cancelled';
+  if (live.some(l => l.status === 'To buy')) return 'To buy';
+  return live.every(l => l.status === 'Received') ? 'Received' : live.some(l => l.status === 'Received') ? 'Part received' : 'On order';
+}
+function renderOrders() {
+  const want = $('ostat').value;
+  $('orderList').innerHTML = [...db.Orders].reverse().map(o => ({o, ls: linesOf(o.orderId), st: statusOf(linesOf(o.orderId))})).filter(x => !want || x.st === want).map(({o, ls, st}) => {
+    const live = ls.filter(l => l.status !== 'Cancelled'), total = sum(live, l => l.lineTotal) + o.shipping, gap = total - o.receiptTotal, id = esc(o.orderId), open = ls.some(l => l.status === 'Ordered'), buy = ls.some(l => l.status === 'To buy');
+    return `<article class="panel"><div class="head"><div><strong>${esc(o.store)} · ${id}</strong> <span class="pill ${st === 'Received' ? 'ok' : st === 'Cancelled' ? 'bad' : ''}">${st}</span><div class="muted">${buy ? 'Not ordered yet' : 'Ordered ' + esc(day(o.orderDate))}${o.expectedDate && st !== 'Received' ? ' · expected ' + esc(day(o.expectedDate)) : ''}${o.notes ? ' · ' + esc(o.notes) : ''}</div></div>
+    <div class="row"><strong>${money(total - o.refund)}</strong>${buy ? `<button class="s primary" data-act="place" data-id="${id}">Mark as ordered</button>` : ''}${open ? `<button class="s primary" data-act="recv" data-id="${id}">Receive all</button>` : ''}${open || buy ? `<button class="s danger" data-act="cancelOrder" data-id="${id}">Cancel order</button>` : ''}<button class="s" data-act="editOrder" data-id="${id}">Edit</button></div></div>
+    ${o.receiptTotal && Math.abs(gap) >= 0.5 ? `<div class="warn">The lines${o.shipping ? ' plus shipping' : ''} come to ${money(total)} but the receipt says ${money(o.receiptTotal)}: ${money(Math.abs(gap))} ${gap > 0 ? 'too much' : 'missing'}.</div>` : ''}
+    <div class="scroll"><table><thead><tr><th>Component</th><th>Qty</th><th>Per piece</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${ls.map(l => `<tr><td>${esc(l.product)}</td><td class="n">${l.qty}</td><td class="n">${money(l.unitCost)}</td><td class="n">${money(l.lineTotal)}</td><td>${esc(l.status)}${l.status === 'Received' && l.deliveredDate ? ' ' + esc(day(l.deliveredDate)) : ''}</td><td>${l.status === 'Ordered' ? `<button class="s" data-act="recv" data-id="${id}" data-line="${esc(l.lineId)}">Receive</button>` : l.status === 'To buy' ? '' : `<button class="s danger" data-act="delLine" data-line="${esc(l.lineId)}" aria-label="Remove ${esc(l.product)} from order">Remove</button>`}</td></tr>`).join('')}</tbody></table></div>
+    ${o.shipping || o.refund ? `<div class="bar muted">${[o.shipping && 'Shipping ' + money(o.shipping), o.refund && 'Refund ' + money(o.refund)].filter(Boolean).join(' · ')}</div>` : ''}</article>`;
+  }).join('') || '<div class="panel empty">No orders here yet.</div>';
+}
+// Newest saved price per store, ranked by what N pieces really cost.
+function quotes(itemId, n) {
+  const by = {};
+  db.Prices.filter(p => p.itemId === itemId).forEach(p => by[p.store.toLowerCase()] = p);
+  return Object.values(by).map(p => { const packs = Math.ceil(n / p.packQty); return {...p, packs, goods: packs * p.price, total: packs * p.price + p.shipping}; }).sort((a, b) => a.total - b.total);
+}
+const need = () => Math.max(1, Math.floor(Number($('need').value)) || 1);
+function renderPrices() {
+  const n = need(), show = $('pshow').value;
+  $('priceRows').innerHTML = db.Inventory.filter(i => has($('pq').value, i.name, i.sku, i.category) && (show !== 'low' || isLow(i))).map(i => ({i, qs: quotes(i.id, n)})).filter(x => show !== 'priced' || x.qs.length).map(({i, qs}) => {
+    const paid = {}; db.Purchases.filter(l => l.itemId === i.id && l.status === 'Received' && l.unitCost).forEach(l => { if (!paid[l.store] || l.unitCost < paid[l.store]) paid[l.store] = l.unitCost; });
+    const term = encodeURIComponent(i.name.replace(/\(.*?\)/g, '').trim());
+    return `<tr><td><strong>${esc(i.name)}</strong><div class="muted">${i.qty} in stock</div></td><td class="n">${Object.entries(paid).sort((a, b) => a[1] - b[1]).map(([s, c]) => `${esc(s)} ${money(c)}`).join('<br>') || '<span class="muted">No purchase yet</span>'}</td>
+    <td>${qs.map((q, k) => `<div class="row" style="margin-bottom:6px"><strong>${esc(q.store)}</strong> ${money(q.total)} for ${q.packs * q.packQty}${k === 0 && qs.length > 1 ? ' <span class="pill ok">Cheapest</span>' : ''}<span class="muted">${money(q.price)}${q.packQty > 1 ? ' per pack of ' + q.packQty : ' each'}${q.shipping ? ' + ' + money(q.shipping) + ' shipping' : ''} · checked ${esc(day(q.checkedAt))}</span>${/^https?:/i.test(q.url) ? `<a href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ''}<button class="s" data-act="buy" data-id="${esc(q.priceId)}">Order</button><button class="s danger" data-act="delPrice" data-id="${esc(q.priceId)}" aria-label="Remove ${esc(q.store)} price">Remove</button></div>`).join('') || '<span class="muted">None added</span>'}</td>
+    <td><div class="row">${Object.entries(LINKS).map(([s, u]) => `<a class="muted" href="${esc(u + term)}" target="_blank" rel="noopener noreferrer">${s}</a>`).join('')}<button class="s" data-act="addPrice" data-id="${esc(i.id)}">Add price</button></div></td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="empty">No components match.</td></tr>';
+}
+
+/* ---------- forms ---------- */
+const field = (label, name, val = '', attrs = '', cls = '') => `<label class="${cls}">${label}<input name="${name}" value="${esc(val)}" ${attrs}></label>`;
+const NUM = 'type="number" min="0" step="any"';
+function form(title, body, save) { $('dt').textContent = title; $('body').innerHTML = body; $('err').textContent = ''; onSave = save; $('dlg').showModal(); }
+function itemForm(i = {}) {
+  form(i.id ? 'Edit component' : 'Add component', `<div class="grid">${field('Name', 'name', i.name, 'required', 'full')}${field('Category', 'category', i.category, 'list="cats"')}${field('Quantity', 'qty', i.qty ?? 1, NUM + ' required')}${field('Unit cost (₹)', 'unitCost', i.unitCost ?? 0, NUM)}${field('Reorder when stock falls to', 'minQty', i.minQty ?? 0, NUM)}${field('SKU / part number', 'sku', i.sku)}${field('Storage location', 'location', i.location, 'placeholder="Box A, drawer 2"')}${field('Source', 'source', i.source, '', 'full')}${field('Notes', 'notes', i.notes, '', 'full')}</div>`,
+    f => call('saveItem', {item: {...f, id: i.id || ''}}));
+}
+const lineRow = (l = {}) => `<div class="line"><input data-k="product" list="names" aria-label="Component" placeholder="Component" value="${esc(l.product)}" required><input data-k="qty" aria-label="Quantity" placeholder="Qty" type="number" min="0.01" step="any" value="${esc(l.qty)}" required><input data-k="lineTotal" aria-label="Line total in rupees" placeholder="Total ₹" ${NUM} value="${esc(l.lineTotal)}" required><button type="button" class="s danger" data-act="dropLine" aria-label="Remove line">×</button></div>`;
+function orderForm(o, isNew, lines) {
+  form(isNew ? 'New order' : 'Edit order ' + o.orderId, `<div class="grid">${field('Supplier', 'store', o.store, 'list="stores" required')}${field('Order number', 'orderId', o.orderId, isNew ? 'placeholder="Blank gives PO-1, PO-2…"' : 'readonly')}${field('Order date', 'orderDate', o.orderDate, isNew || /^\d{4}-/.test(o.orderDate) ? 'type="date"' : '')}${field('Expected delivery', 'expectedDate', o.expectedDate, isNew || !o.expectedDate || /^\d{4}-/.test(o.expectedDate) ? 'type="date"' : '')}${field('Shipping (₹)', 'shipping', o.shipping || 0, NUM)}${field('Total on receipt (₹)', 'receiptTotal', o.receiptTotal || 0, NUM)}${field('Refund (₹)', 'refund', o.refund || 0, NUM)}${field('Notes', 'notes', o.notes)}${isNew ? '<label>Stage<select name="toBuy"><option value="">Already ordered</option><option value="1">To buy later</option></select></label>' : ''}</div>
+  <h2 style="margin-top:18px">Components not yet received</h2><div id="lines">${lines.map(lineRow).join('')}</div><button type="button" class="s" data-act="addLine">Add line</button>`,
+    f => call('saveOrder', {isNew, order: {...f, lines: [...$('lines').children].map(r => Object.fromEntries([...r.querySelectorAll('[data-k]')].map(e => [e.dataset.k, e.value])))}}));
+}
+function priceForm(i) {
+  form('Add price', `<p class="muted">${esc(i.name)}. A new price for the same store replaces the one shown.</p><div class="grid">${field('Store', 'store', '', 'list="stores" required')}${field('Price (₹)', 'price', '', 'type="number" min="0.01" step="any" required')}${field('Pieces in that price', 'packQty', 1, 'type="number" min="1" step="1" required')}${field('Shipping (₹)', 'shipping', 0, NUM)}${field('Product link', 'url', '', 'type="url" placeholder="https://"', 'full')}</div>`,
+    f => call('savePrice', {price: {...f, itemId: i.id, checkedAt: today()}}));
+}
+function connectForm() {
+  form('Connect your Google Sheet', `<div class="grid">${field('Web app link from Apps Script', 'url', localStorage.inv_api_url, 'type="url" required placeholder="https://script.google.com/macros/s/…/exec"', 'full')}${field('Access key', 'key', localStorage.inv_api_token, 'type="password" autocomplete="off" required', 'full')}</div><p class="muted">Kept only in this browser. Treat the key like a password.</p>`,
+    f => { if (!EXEC.test(f.url.trim())) throw new Error('The link should start with https://script.google.com/macros/s/ and end in /exec'); localStorage.inv_api_url = f.url.trim(); localStorage.inv_api_token = f.key.trim(); return call('list'); });
+}
+$('form').onsubmit = async e => {
+  e.preventDefault(); $('save').disabled = true; $('err').textContent = '';
+  try { await onSave(Object.fromEntries(new FormData(e.target))); $('dlg').close(); toast('Saved'); } catch (x) { $('err').textContent = x.message; }
+  $('save').disabled = false;
+};
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+/* ---------- actions ---------- */
+const item = id => db.Inventory.find(i => i.id === id);
+const acts = {
+  close: () => $('dlg').close(), connect: connectForm,
+  link: () => navigator.clipboard.writeText(location.origin + location.pathname + '#' + new URLSearchParams({url: localStorage.inv_api_url, key: localStorage.inv_api_token})).then(() => toast('Copied. Send it only to people who may change your stock.'), () => toast('Could not copy the link', true)), newItem: () => itemForm(), editItem: d => itemForm(item(d.id)),
+  adj: d => run('adjust', {id: d.id, delta: Number(d.d)}),
+  delItem: d => confirm(`Delete "${item(d.id).name}" and its saved prices? Past orders stay.`) && run('deleteItem', {id: d.id}, 'Deleted'),
+  newOrder: () => orderForm({orderDate: today()}, true, [{}]),
+  editOrder: d => orderForm(db.Orders.find(o => o.orderId === d.id), false, linesOf(d.id).filter(l => ['Ordered', 'To buy'].includes(l.status))),
+  recv: d => run('receive', {orderId: d.id, lineId: d.line || '', date: today()}, 'Added to stock'),
+  place: d => run('placeOrder', {orderId: d.id, date: today()}, 'Marked as ordered'),
+  cancelOrder: d => confirm(`Cancel everything not yet received on ${d.id}?`) && run('cancelOrder', {orderId: d.id}, 'Cancelled'),
+  delLine: d => confirm('Remove this line from the order? Your stock count will not change.') && run('deleteLine', {lineId: d.line}, 'Removed'),
+  addLine: () => $('lines').insertAdjacentHTML('beforeend', lineRow()), dropLine: (d, b) => b.parentNode.remove(),
+  addPrice: d => priceForm(item(d.id)), delPrice: d => confirm('Remove this store\'s saved prices for this component?') && run('deletePrice', {priceId: d.id}, 'Removed'),
+  buy: d => { const p = db.Prices.find(x => x.priceId === d.id), q = quotes(p.itemId, need()).find(x => x.priceId === d.id); orderForm({store: p.store, orderDate: today(), shipping: p.shipping}, true, [{product: item(p.itemId).name, qty: q.packs * q.packQty, lineTotal: +q.goods.toFixed(2)}]); },
+  csv: () => { const c = ['name', 'category', 'qty', 'minQty', 'unitCost', 'sku', 'location', 'source', 'notes']; download('inventory.csv', '\ufeff' + [c, ...db.Inventory.map(i => c.map(k => i[k]))].map(r => r.map(v => '"' + String(v).replace(/^[=+@]/, "'$&").replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv'); },
+  backup: () => download(`inventory-backup-${today()}.json`, JSON.stringify(db), 'application/json'),
+  restore: () => $('file').click()
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'), t = e.target.closest('[data-tab]');
+  if (t) tab(t.dataset.tab);
+  if (b) { if (!db && !['connect', 'close'].includes(b.dataset.act)) return toast('Nothing loaded yet', true); acts[b.dataset.act](b.dataset, b); }
+});
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let data; try { data = JSON.parse(await f.text()); } catch { return toast('That file is not a backup', true); }
+  if (confirm(`Replace everything here with the contents of ${f.name}?`)) run('restore', {data}, 'Restored');
+};
+function tab(n) { document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === n; b.setAttribute('aria-selected', on); $(b.dataset.tab).hidden = !on; }); }
+['q', 'cat', 'lvl', 'ostat', 'pq', 'need', 'pshow'].forEach(i => $(i).addEventListener('input', () => db && render()));
+tab('stock');
+$('connectBtn').hidden = $('linkBtn').hidden = LOCAL;
+// A link copied with "Copy link for my phone" connects this browser. The part after # never leaves the browser.
+if (!LOCAL && location.hash.length > 1) {
+  const h = new URLSearchParams(location.hash.slice(1)), u = h.get('url') || '', k = h.get('key');
+  history.replaceState(null, '', location.pathname);
+  if (EXEC.test(u) && k && (!localStorage.inv_api_url || localStorage.inv_api_url === u || confirm('Switch this browser to a different inventory?'))) { localStorage.inv_api_url = u; localStorage.inv_api_token = k; }
+}
+call('list').catch(e => { $('status').textContent = e.message; });
+</script>
+</body></html>
