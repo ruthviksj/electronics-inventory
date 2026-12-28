@@ -188,8 +188,8 @@ function priceForm(i) {
   form('Add price', `<p class="muted">${esc(i.name)}. A new price for the same store replaces the one shown.</p><div class="grid">${field('Store', 'store', '', 'list="stores" required')}${field('Price (₹)', 'price', '', 'type="number" min="0.01" step="any" required')}${field('Pieces in that price', 'packQty', 1, 'type="number" min="1" step="1" required')}${field('Shipping (₹)', 'shipping', 0, NUM)}${field('Product link', 'url', '', 'type="url" placeholder="https://"', 'full')}</div>`,
     f => call('savePrice', {price: {...f, itemId: i.id, checkedAt: today()}}));
 }
-function connectForm() {
-  form('Connect your Google Sheet', `<div class="grid">${field('Web app link from Apps Script', 'url', localStorage.inv_api_url, 'type="url" required placeholder="https://script.google.com/macros/s/…/exec"', 'full')}${field('Access key', 'key', localStorage.inv_api_token, 'type="password" autocomplete="off" required', 'full')}</div><p class="muted">Kept only in this browser. Treat the key like a password.</p>`,
+function connectForm(d) {
+  form('Connect your Google Sheet', `<div class="grid">${field('Web app link from Apps Script', 'url', d.url || localStorage.inv_api_url, 'type="url" required placeholder="https://script.google.com/macros/s/…/exec"', 'full')}${field('Access key', 'key', localStorage.inv_api_token, 'type="password" autocomplete="off" required', 'full')}</div><p class="muted">Kept only in this browser. Treat the key like a password.</p>`,
     f => { if (!EXEC.test(f.url.trim())) throw new Error('The link should start with https://script.google.com/macros/s/ and end in /exec'); localStorage.inv_api_url = f.url.trim(); localStorage.inv_api_token = f.key.trim(); return call('list'); });
 }
 $('form').onsubmit = async e => {
@@ -234,11 +234,15 @@ function tab(n) { document.querySelectorAll('[data-tab]').forEach(b => { const o
 tab('stock');
 $('connectBtn').hidden = $('linkBtn').hidden = LOCAL;
 // A link copied with "Copy link for my phone" connects this browser. The part after # never leaves the browser.
+let prefill = '';
 if (!LOCAL && location.hash.length > 1) {
   const h = new URLSearchParams(location.hash.slice(1)), u = h.get('url') || '', k = h.get('key');
   history.replaceState(null, '', location.pathname);
   if (EXEC.test(u) && k && (!localStorage.inv_api_url || localStorage.inv_api_url === u || confirm('Switch this browser to a different inventory?'))) { localStorage.inv_api_url = u; localStorage.inv_api_token = k; }
+  else if (EXEC.test(u) && !k) prefill = u;
 }
-call('list').catch(e => { $('status').textContent = e.message; });
+// Not connected yet: open the connect box straight away
+if (!LOCAL && (prefill || !localStorage.inv_api_url)) { $('status').textContent = 'Not connected yet. Click Connect sheet.'; connectForm({url: prefill}); }
+else call('list').catch(e => { $('status').textContent = e.message; });
 </script>
 </body></html>
